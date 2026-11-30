@@ -57,11 +57,22 @@ Rex won't tell capture what command started each block, so those come back as pl
 ### Option A: default location, no configuration
 
 ```sh
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/jteer/rex-layout/main/install.sh | bash
 rex config reload      # on the machine running the Rex server
 ```
 
-`install.sh` copies the repo to `~/.config/rex/layout` (or `$LAYOUT_ROOT`, if set) and appends the init snippet to `~/.config/rex/init.lua`, skipping the append if it's already there, so it's safe to re-run. It backs up `init.lua` first and runs `rex config check` for you. No keybinding is added unless you set `LAYOUT_KEYBIND`, e.g. `LAYOUT_KEYBIND=shift+cmd+s ./install.sh`. One catch: `rex config reload` is refused over a remote connection, so run it on the machine hosting the Rex server.
+`install.sh` fetches the latest tagged release from GitHub into `~/.config/rex/layout` (or `$LAYOUT_ROOT`, if set) and appends the init snippet to `~/.config/rex/init.lua`, skipping the append if it's already there, so it's safe to re-run. It backs up `init.lua` first and runs `rex config check` for you. No keybinding is added unless you set `LAYOUT_KEYBIND`, e.g. `LAYOUT_KEYBIND=shift+cmd+s ./install.sh`. One catch: `rex config reload` is refused over a remote connection, so run it on the machine hosting the Rex server.
+
+To install a specific release instead of the latest, pass the tag:
+
+```sh
+./install.sh v0.1.0
+# or: LAYOUT_VERSION=v0.1.0 ./install.sh
+```
+
+### Updating
+
+Re-run `install.sh`: it always does a fresh fetch and replaces whatever is in `$LAYOUT_ROOT`. With no argument it gets the latest tag; pass a tag to move to (or pin) a specific release. The installed version is recorded in `$LAYOUT_ROOT/.version`.
 
 ### Option B: keep this repo in place
 
