@@ -2,17 +2,21 @@
   <img src="assets/icon.svg" alt="Layout icon" width="112" height="112">
 </p>
 
-<h1 align="center">Layout</h1>
+<h1 align="center">rex-layout</h1>
 
-<p align="center">Save a Rex session's layout. Rebuild it when there's nothing to attach to.</p>
+<p align="center">Save a <a href="https://www.superlogical.com/rex/docs/">Rex</a> session's layout. Rebuild it when there's nothing to attach to.</p>
 
-Layout is a small tool for [Rex](https://www.superlogical.com/rex/docs/). It saves a recipe for how a session was put together (panes, commands, working directories) and replays it when the session has to be built again. Once the session exists, Layout is done. There's no daemon and no drift correction; `status.lua` just tells you what changed.
+Layout is a small tool for [Rex](https://www.superlogical.com/rex/docs/). It saves a recipe for how a session was put together (panes, commands, working directories) and replays it when the session has to be built again.
 
-Most of the time you don't need it. If the session is already there, Rex attaches the second client and Layout does nothing. The recipe only matters when there's nothing to attach to: the first run, a different server, a session that got lost, or a CI job where an agent starts from scratch.
+Most of the time you don't need it. If the session is already there, Rex attaches the second client and there is no need for Layout because Rex already handles arranging the UI. 
+
+The recipe only matters when there's nothing to attach to: the first run, a different server, a session that got lost, or a CI job where an agent starts from scratch. Because the recipe is just a file, you can check it into the project repo: anyone who clones it and runs Layout gets the same panes, commands, and working directories without difficult setup.
 
 ## What it does
 
-Say you keep a `Layoutfile.lua` in your repo (there's a full one below). It describes a `webapp` window with an editor beside a dev server and a log tail. One command builds it:
+Say you keep a `Layoutfile.lua` in your repo (there's a full one below). It describes a `webapp` window with an editor beside a dev server and a log tail. 
+
+Running the following command builds it:
 
 ```sh
 rex do up.lua project=webapp
@@ -34,23 +38,15 @@ The `server` block in that file has a readiness gate:
 ready = { app = "vite", state = "idle" }
 ```
 
-`npm run dev` starts Vite, the dev server. That line tells Layout to wait until Vite reports `idle` (started up, not busy) before it says it's done. It listens for that status event from Rex's terminal instead of sleeping for a guess. Then it saves the recipe against the new session, so you can see later what it was built from.
+`npm run dev` starts Vite, the dev server. That line tells Layout to wait until Vite reports `idle` before it is done. It listens for that status event from Rex's terminal instead of sleeping for a guess. Then it saves the recipe against the new session, so you can see later what it was built from.
 
-Next day you're on a different machine with no `webapp` session, or the old one got lost and a CI job is starting from scratch. Same command:
+Next day: you're on a different machine with no `webapp` session, or the old one got lost and a CI job is starting from scratch. Same command:
 
 ```sh
 rex do up.lua project=webapp
 ```
 
 There's nothing to attach to, so Layout builds the same window again from the same file. If a session does exist, Rex attaches you to it and Layout does nothing.
-
-Rearrange the panes by hand and `rex do status.lua` will show you what changed. It won't put them back. To keep the new arrangement instead, save it:
-
-```sh
-rex do capture.lua scope=window format=lua path=Layoutfile.lua
-```
-
-Rex won't tell capture what command started each block, so those come back as plain shells with a warning. That's why the recipe saved at creation is worth having.
 
 ## Install
 
@@ -102,6 +98,16 @@ Environment variables:
 
 The stamp file defaults to `<project>/stamps.json`, worked out from `layout/provenance.lua`'s own location. That's deliberate: the palette action inside the server and the scripts in your shell land on the same file without any configuration. `LAYOUT_ROOT` has nothing to do with stamps. The directory gets created on the first write.
 
+## Capturing changes
+
+Rearrange the panes by hand and `rex do status.lua` will show you what changed. It won't put them back. To keep the new arrangement instead, save it:
+
+```sh
+rex do capture.lua scope=window format=lua path=Layoutfile.lua
+```
+
+This comes down to a limitation in Rex itself, and it's why Layout works around it with a provenance stamp. When `capture` reads a live session back into a Layoutfile, Rex only gives it structural info: the pane layout, labels, cwd, flavor. There's no API that reports what command is currently running in a pane. So if a pane is running `npm run dev`, capture can't see that — it just sees "a shell is here" and writes the block back as a plain interactive shell, with a warning. Capturing a live session is always best-effort and lossy for commands; capturing a session `up.lua` stamped at creation is exact, because by then the real recipe is already saved.
+
 ## Usage
 
 ```sh
@@ -126,7 +132,7 @@ rex do status.lua
 
 Every prompt can be skipped by passing the argument instead. `format`, `scope`, `path` and `name` are all optional. If there's no app around to show a prompt, Layout warns and uses the default. Prompts need control API revision 17.
 
-The same thing is in the command palette as `layout_capture`, with `layout_status` for the drift report (see Keybindings, below, to bind either to a key):
+The same thing is available from Rex's command palette, under the `layout_capture` and `layout_status` actions (see Keybindings, below, to bind either to a key):
 
 ```sh
 rex do layout_capture scope=window format=lua path=Layoutfile.lua
@@ -136,7 +142,14 @@ rex do layout_capture scope=window format=lua path=Layoutfile.lua
 
 ### Keybindings
 
-Neither action is bound to a key by default, add what you want in `~/.config/rex/init.lua`, after the `require("layout.actions").register()` line:
+Layout registers two actions, both runnable from Rex's command palette by title or by name with `rex do`:
+
+| Action | Title | Does |
+| --- | --- | --- |
+| `layout_capture` | Layout: Save Session as Recipe... | Write the current window or whole session to a Layoutfile. |
+| `layout_status` | Layout: Show Recipe | Show the recipe stamped on this session at creation time. |
+
+Neither is bound to a key by default, add what you want in `~/.config/rex/init.lua`, after the `require("layout.actions").register()` line:
 
 ```lua
 rex.bind("<key>", "layout_capture")
@@ -149,22 +162,33 @@ Outside a Rex terminal there's no `REX_SESSION`, so `capture.lua`, `status.lua` 
 
 ## Layoutfile format
 
-A Layoutfile is a Lua table. If you don't want a spec to execute, write it as a JSON object instead; that's just data.
+A Layoutfile can be written as a Lua table or JSON object.
 
 ```lua
 return {
   name = "webapp",
+
   args = {
     project = { type = "string", required = true },
     root    = { type = "string", default = "{{home}}/src/{{project}}" },
   },
+
   session = { label = "{{project}}" },
+
   windows = {
-    { label = "main", layout = { "horizontal", 0.6,
+    {
+      label = "main",
+      layout = {
+        "horizontal", 0.6,
         { block = "editor", cwd = "{{root}}", command = { "nvim", "." } },
-        { "vertical", 0.5,
-          { block = "server", cwd = "{{root}}", command = { "npm", "run", "dev" },
-            ready = { app = "vite", state = "idle" } },
+        {
+          "vertical", 0.5,
+          {
+            block = "server",
+            cwd = "{{root}}",
+            command = { "npm", "run", "dev" },
+            ready = { app = "vite", state = "idle" },
+          },
           { block = "logs", cwd = "{{root}}", command = { "tail", "-f", "dev.log" } },
         },
       },
@@ -173,15 +197,71 @@ return {
 }
 ```
 
-- A split is `{ "horizontal"|"vertical", ratio, before, after }`. `ratio` (0 to 1) is how much space the first child gets.
-- A block needs a `block` name. The rest is optional: `label`, `flavor`, `cwd`, `command`, `options`, `ready`.
-- `{{name}}` placeholders come from your args plus the built-ins `home`, `user` and `cwd`. Defaults can refer to other vars.
-- `ready` gates wait on `terminal.program_status_changed` rather than sleeping. `up.lua` polls `com.superlogical.terminal.program_status` first so it doesn't miss a status that fired early. A gate that never matches gives you `status = "degraded"` with the block names instead of hanging.
-- Lua Layoutfiles run in a sandbox without the `rex` global. For templates you don't trust, stick to JSON.
 
-Arg types are `string`, `number`, `integer`, `boolean`, `object`, `array`, `any`. A trailing `?` makes an arg optional.
+The top level:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| name | string | no | identifies the spec; falls back to session label and provenance if `session.label` isn't set |
+| args | object | no | declares the args this Layoutfile accepts; keyed by arg name, see "An arg declaration" below |
+| session | object | no | `{ label = "..." }`; the label can be templated, e.g. `"{{project}}"` |
+| windows | array | yes, unless `layout` is set | one or more window entries, see below |
+| layout | split or block | no | shorthand for a single `"main"` window, instead of `windows` |
+
+A `window` entry:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| label | string | no | tab name; also accepted as `window_label`; defaults to `"window-N"` |
+| layout | split or block | yes | also accepted as `root` |
+
+A `split`, shorthand `{ "horizontal"|"vertical", ratio, before, after }`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| direction | `"horizontal"` or `"vertical"` | yes | first position in the shorthand form |
+| ratio | number, 0 to 1 | no (default `0.5`) | share of space given to `before` |
+| before | split or block | yes | |
+| after | split or block | yes | |
+
+A `block`:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| block | string | yes | name for this block; shows up in warnings and `ready`-gate messages |
+| label | string | no | shown in the UI |
+| flavor | string | no | which block type to start; leave it out for an ordinary terminal |
+| cwd | string | no | starting directory |
+| command | array of strings | no | leave it out for an interactive shell |
+| options | object | no | passed straight through to the block flavor, e.g. `{ exit = { on_completion = false } }` to keep the pane open after its command exits |
+| ready | object | no | a gate like `{ app = "...", state = "..." }`; see below |
+
+A `ready` gate waits on `terminal.program_status_changed` rather than sleeping. `up.lua` polls `com.superlogical.terminal.program_status` first so it doesn't miss a status that fired early. A gate that never matches gives you `status = "degraded"` with the block names instead of hanging.
+
+Lua Layoutfiles run in a sandbox without the `rex` global. For templates you don't trust, stick to JSON.
+
+An arg declaration:
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| type | one of `string`, `number`, `integer`, `boolean`, `object`, `array`, `any` | yes | a trailing `?`, e.g. `"string?"`, makes the arg optional instead of setting `optional` separately |
+| required | boolean | no | fails `up.lua`/`check.lua` with a clear error if the arg is missing and has no `default` |
+| optional | boolean | no | same effect as the `?` suffix on `type` |
+| default | value, or a `{{...}}` template string | no | used when the arg isn't passed on the command line |
 
 More Layoutfiles, each showing one piece in isolation (a minimal spec, nested splits, arg handling, the JSON form), are in [`examples/`](examples/).
+
+### Template variables
+
+`{{name}}` placeholders can appear anywhere a string is expected in the Layoutfile — `cwd`, `command`, `session.label`, an arg's own `default` — and get substituted when the file is loaded. A name resolves, in order, to:
+
+1. **A value you passed on the command line.** `rex do up.lua project=webapp root=/path` sets `{{project}}` and `{{root}}`.
+2. **An arg's `default`**, if you didn't pass that arg. Defaults can themselves contain `{{...}}`, as `root`'s does above — but only one level deep: `root`'s default can reference `{{project}}` because `project` is already a plain value by the time `root` is resolved, but a chain of three defaults referencing each other won't fully resolve.
+3. **A built-in**: `{{home}}` and `{{user}}` come from the environment (`$HOME`, `$USER`), and `{{cwd}}` is the directory you ran `rex do` from. You never set these yourself.
+
+A placeholder that resolves to nothing is left in the text as-is (`{{typo}}`), and `up.lua`/`check.lua` report it as a warning instead of failing outright — so a bad variable name shows up as "Unresolved placeholder" rather than a cwd like `/Users/jared/src/{{project}}`.
+
+If you want a block at a fixed path that isn't templated at all, just write it literally instead of through an arg: `cwd = "/Users/jared/Projects/weekend/layout"`.
 
 ## How capture works
 
