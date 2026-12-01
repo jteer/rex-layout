@@ -6,6 +6,10 @@
 
 <p align="center">Save a <a href="https://www.superlogical.com/rex/docs/">Rex</a> session's layout. Rebuild it when there's nothing to attach to.</p>
 
+<p align="center">
+  <img src="assets/demo.gif" alt="Layout rebuilding a session from a Layoutfile after it's gone">
+</p>
+
 Layout is a small tool for [Rex](https://www.superlogical.com/rex/docs/). It saves a recipe for how a session was put together (panes, commands, working directories) and replays it when the session has to be built again.
 
 Most of the time you don't need it. If the session is already there, Rex attaches the second client and there is no need for Layout because Rex already handles arranging the UI. 
