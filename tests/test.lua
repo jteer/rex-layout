@@ -122,7 +122,7 @@ local reloaded = loadstring(lua_text)()
 ok(deep_equal(original, reloaded), "lua source round trip")
 
 -- 4. spec
-local path = spec.find("Layoutfile.lua")
+local path = spec.find("tests/fixtures/Layoutfile.lua")
 ok(path ~= nil, "find example Layoutfile")
 local loaded, lerr = spec.load(path)
 ok(loaded ~= nil, "load example Layoutfile: " .. tostring(lerr))
@@ -342,7 +342,7 @@ rex.session = { view = function(_) return fake_view end }
 rex.session_id = "session:test"
 rex.block_id = "block:3"
 
-rex.args = { project = "webapp", spec = "Layoutfile.lua" }
+rex.args = { project = "webapp", spec = "tests/fixtures/Layoutfile.lua" }
 local up_result = dofile("up.lua")
 eq(up_result.status, "ready", "up.lua reaches ready")
 eq(up_result.session_id, "session:test", "up.lua returns session id")

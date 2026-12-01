@@ -9,9 +9,9 @@ return {
   name = "webapp",
 
   args = {
-    project = { type = "string", required = true },
+    project = { type = "string", default = "layout" },
     branch  = { type = "string", default = "main" },
-    root    = { type = "string", default = "{{home}}/src/{{project}}" },
+    root    = { type = "string", default = "{{cwd}}" },
   },
 
   session = { label = "{{project}}" },
@@ -28,17 +28,15 @@ return {
         },
         { "vertical", 0.5,
           {
-            block = "server",
-            label = "server",
+            block = "tests",
+            label = "tests",
             cwd = "{{root}}",
-            command = { "npm", "run", "dev" },
-            ready = { app = "vite", state = "idle" },
+            command = { "sh", "-c", "luajit tests/test.lua; exec $SHELL" },
           },
           {
-            block = "logs",
-            label = "logs",
+            block = "shell",
+            label = "shell",
             cwd = "{{root}}",
-            command = { "tail", "-f", "dev.log" },
           },
         },
       },
