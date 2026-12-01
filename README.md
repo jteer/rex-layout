@@ -38,7 +38,7 @@ The `server` block in that file has a readiness gate:
 ready = { app = "vite", state = "idle" }
 ```
 
-`npm run dev` starts Vite, the dev server. That line tells Layout to wait until Vite reports `idle` before it is done. It listens for that status event from Rex's terminal instead of sleeping for a guess. Then it saves the recipe against the new session, so you can see later what it was built from.
+`npm run dev` starts Vite, the dev server. That line tells Layout to wait until Vite reports `idle` before it is done. It listens for that status event from Rex's terminal instead of sleeping for a guess. Then it saves the recipe against the new session, so you can see later what it was built from. ([`examples/ready-gate.lua`](examples/ready-gate.lua) shows a gate on its own.)
 
 Next day: you're on a different machine with no `webapp` session, or the old one got lost and a CI job is starting from scratch. Same command:
 
@@ -98,13 +98,24 @@ Environment variables:
 
 The stamp file defaults to `<project>/stamps.json`, worked out from `layout/provenance.lua`'s own location. That's deliberate: the palette action inside the server and the scripts in your shell land on the same file without any configuration. `LAYOUT_ROOT` has nothing to do with stamps. The directory gets created on the first write.
 
-## Capturing changes
+## Creating a Layoutfile
 
-Rearrange the panes by hand and `rex do status.lua` will show you what changed. It won't put them back. To keep the new arrangement instead, save it:
+Execute the following command to save a layoutfile.
 
 ```sh
 rex do capture.lua scope=window format=lua path=Layoutfile.lua
+
+# save the whole session as JSON (valid YAML), no file written
+rex do capture.lua scope=session format=json path=- --json | jq -r .spec > Layoutfile.json
 ```
+
+The same thing is available from Rex's command palette, under the `layout_capture` action (see Keybindings, below, to bind it to a key):
+
+```sh
+rex do layout_capture scope=window format=lua path=Layoutfile.lua
+```
+
+`path=-` writes no file. It returns the recipe text in the result, so a `rex do` script (running locally, where the CLI is) can redirect it to your laptop. Actions from `init.lua` run on the server, though, so a file saved from the palette lands on the server's disk. On a remote server that difference matters.
 
 This comes down to a limitation in Rex itself, and it's why Layout works around it with a provenance stamp. When `capture` reads a live session back into a Layoutfile, Rex only gives it structural info: the pane layout, labels, cwd, flavor. There's no API that reports what command is currently running in a pane. So if a pane is running `npm run dev`, capture can't see that — it just sees "a shell is here" and writes the block back as a plain interactive shell, with a warning. Capturing a live session is always best-effort and lossy for commands; capturing a session `up.lua` stamped at creation is exact, because by then the real recipe is already saved.
 
@@ -117,12 +128,6 @@ rex do check.lua project=webapp
 # create the session and stamp the recipe
 rex do up.lua project=webapp
 
-# save the current window as a Layoutfile
-rex do capture.lua scope=window format=lua path=Layoutfile.lua
-
-# save the whole session as JSON (valid YAML), no file written
-rex do capture.lua scope=session format=json path=- --json | jq -r .spec > Layoutfile.json
-
 # headless, for CI and agents: no prompts are shown
 rex do up.lua spec=/path/to/Layoutfile.lua project=webapp timeout=60
 
@@ -132,13 +137,7 @@ rex do status.lua
 
 Every prompt can be skipped by passing the argument instead. `format`, `scope`, `path` and `name` are all optional. If there's no app around to show a prompt, Layout warns and uses the default. Prompts need control API revision 17.
 
-The same thing is available from Rex's command palette, under the `layout_capture` and `layout_status` actions (see Keybindings, below, to bind either to a key):
-
-```sh
-rex do layout_capture scope=window format=lua path=Layoutfile.lua
-```
-
-`path=-` writes no file. It returns the recipe text in the result, so a `rex do` script (running locally, where the CLI is) can redirect it to your laptop. Actions from `init.lua` run on the server, though, so a file saved from the palette lands on the server's disk. On a remote server that difference matters.
+`status.lua` is also available from Rex's command palette, under the `layout_status` action (see Keybindings, below, to bind it to a key).
 
 ### Keybindings
 
@@ -205,7 +204,7 @@ The top level:
 | name | string | no | identifies the spec; falls back to session label and provenance if `session.label` isn't set |
 | args | object | no | declares the args this Layoutfile accepts; keyed by arg name, see "An arg declaration" below |
 | session | object | no | `{ label = "..." }`; the label can be templated, e.g. `"{{project}}"` |
-| windows | array | yes, unless `layout` is set | one or more window entries, see below |
+| windows | array | yes, unless `layout` is set | one or more window entries, see below ([`examples/multi-window.lua`](examples/multi-window.lua) shows two) |
 | layout | split or block | no | shorthand for a single `"main"` window, instead of `windows` |
 
 A `window` entry:
@@ -233,7 +232,7 @@ A `block`:
 | flavor | string | no | which block type to start; leave it out for an ordinary terminal |
 | cwd | string | no | starting directory |
 | command | array of strings | no | leave it out for an interactive shell |
-| options | object | no | passed straight through to the block flavor, e.g. `{ exit = { on_completion = false } }` to keep the pane open after its command exits |
+| options | object | no | passed straight through to the block flavor, e.g. `{ exit = { on_completion = false } }` to keep the pane open after its command exits ([`examples/keep-pane-open.lua`](examples/keep-pane-open.lua)) |
 | ready | object | no | a gate like `{ app = "...", state = "..." }`; see below |
 
 A `ready` gate waits on `terminal.program_status_changed` rather than sleeping. `up.lua` polls `com.superlogical.terminal.program_status` first so it doesn't miss a status that fired early. A gate that never matches gives you `status = "degraded"` with the block names instead of hanging.
